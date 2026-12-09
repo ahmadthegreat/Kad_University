@@ -5,7 +5,8 @@ public class GameService {
     public static final int PACK_SIZE = 10;
     public static final int START_COINS = 10000;
     public static final int REWARD_PER_PACK = 25;
-    public static final int QUESTION_REWARD = 2;
+    public static final int QUESTION_REWARD_FIRST = 100;
+    public static final int QUESTION_REWARD_REPEAT = 10;
     public static final int COINS_PER_MINUTE = 10;
     /** Offline earning stops accruing after this many minutes. */
     public static final int MAX_PASSIVE_MINUTES = 720;

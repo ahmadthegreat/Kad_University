@@ -30,7 +30,8 @@ public class Main {
         server.createContext("/api/reset", Main::handleReset);
         server.createContext("/api/chat", Main::handleChat);
         server.createContext("/api/sell", Main::handleSell);
-        server.setExecutor(null); // default single-threaded executor is plenty for this game
+        // thread pool so long AI calls don't block or starve other requests
+        server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8));
         server.start();
         System.out.println("KadUniversiti server running at http://localhost:" + PORT);
         System.out.println("Universities in dataset: " + Universities.size());
@@ -97,6 +98,15 @@ public class Main {
 
             PlayerStore.Player p = PlayerStore.get(playerId); // get() accrues passive coins first
             pack.checkAffordable(p.coins); // throws InsufficientCoinsException when too poor
+
+            // Premium packs are limited to 5 opens per hour (sliding window, persisted)
+            if (pack.premium()) {
+                long now = System.currentTimeMillis();
+                if (p.premiumRemaining(now) <= 0) {
+                    throw new PremiumLimitException(p.premiumNextAvailable(now) - now);
+                }
+                p.recordPremiumOpen(now);
+            }
 
             p.coins -= pack.cost();
             String[] ids = pack.rollPack(); // polymorphic: uses the pack's own odds
@@ -194,20 +204,37 @@ public class Main {
             if (question.length() > 500) throw new InvalidQuestionException("too long (max 500 chars)");
             Universities.Uni u = Universities.byId(uniId);
 
-            // Gemini first, keyword answers as fallback
-            String answer = GeminiClient.ask(u, question);
-            String source = "gemini";
-            if (answer == null) {
-                answer = ChatService.answer(u, question);
-                source = "builtin";
+            // off-topic questions: rejected before any AI call, and earn no coins
+            if (!ChatService.isRelevant(u, question)) {
+                throw new OffTopicQuestionException(u.name);
             }
 
-            // reward coins for asking (only if the player owns at least one card)
+            // ALL answers come from Gemini with web research — no premade fallbacks.
+            // If the AI is unavailable, the player gets an honest error instead of canned text.
+            GeminiClient.Result gr = GeminiClient.ask(u, question);
+            if (gr == null) {
+                throw new AIUnavailableException();
+            }
+            String answer = gr.answer;
+            String source = "gemini";
+            StringBuilder ssrc = new StringBuilder("[");
+            for (int i = 0; i < gr.sourceCount; i++) {
+                if (i > 0) ssrc.append(",");
+                String t = gr.sources[i * 2];
+                String url = gr.sources[i * 2 + 1];
+                if (t.isEmpty()) t = url;
+                ssrc.append("{").append(Json.str("title", t)).append(",").append(Json.str("url", url)).append("}");
+            }
+            ssrc.append("]");
+            String sourcesJson = ssrc.toString();
+
+            // reward coins for asking: 100 for the FIRST question about a university, 10 after.
+            // Requires owning at least one card. Off-topic questions never reach this code.
             int earned = 0;
             if (playerId != null && !playerId.isBlank()) {
                 PlayerStore.Player p = PlayerStore.get(playerId);
                 if (p.totalCards > 0) {
-                    earned = GameService.QUESTION_REWARD;
+                    earned = p.markAsked(uniId) ? GameService.QUESTION_REWARD_FIRST : GameService.QUESTION_REWARD_REPEAT;
                     p.coins += earned;
                     PlayerStore.save(playerId, p);
                 }
@@ -215,9 +242,15 @@ public class Main {
             send(ex, 200, "application/json; charset=utf-8", "{"
                     + Json.str("answer", answer) + ","
                     + Json.str("source", source) + ","
+                    + "\"sources\":" + sourcesJson + ","
                     + Json.num("earned", earned) + "}");
         } catch (GameException ge) {
             sendErr(ex, ge.getMessage());
+        } catch (Exception e) {
+            // unexpected crash: log the stack trace so silent thread deaths surface
+            System.out.println("[handleChat] UNEXPECTED ERROR:");
+            e.printStackTrace();
+            sendErr(ex, "Internal error: " + e.getClass().getSimpleName());
         }
     }
 

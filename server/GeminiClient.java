@@ -1,77 +1,79 @@
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
 /**
- * Calls the Google Gemini API to answer questions about a university.
- * Enabled when a key is provided via the GEMINI_API_KEY environment variable,
- * the gemini-api-key.txt file next to the server, or the first main() argument;
- * otherwise the caller falls back to the built-in keyword answers.
+ * AI answer pipeline. All API calls go through KeyPool, which manages multiple
+ * Gemini keys with automatic failover, cooldowns and thread-safe rotation.
+ * Key material never leaves the server.
  */
 public class GeminiClient {
-    private static final String MODEL = "gemini-3.8-flash";
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(20))
-            .build();
+    public static final String MODEL = "gemini-3.5-flash";
 
-    private static String apiKey = null;
-
-    /** Resolves the key once: env var -> gemini-api-key.txt file -> program argument. */
+    /** Loads the key pool. Keys come from env vars and/or gemini-api-key.txt. */
     public static void init(String[] args) {
-        String env = System.getenv("GEMINI_API_KEY");
-        if (env != null && !env.isBlank()) { apiKey = env.trim(); return; }
-        try {
-            Path keyFile = Path.of("gemini-api-key.txt");
-            if (Files.exists(keyFile)) {
-                String fromFile = Files.readString(keyFile).trim();
-                if (!fromFile.isBlank()) { apiKey = fromFile; return; }
-            }
-        } catch (IOException ignored) {}
+        // KeyPool loads from env vars + key file; a key passed as the first
+        // program argument is also accepted for convenience.
         if (args != null && args.length > 0 && !args[0].isBlank()) {
-            apiKey = args[0].trim();
+            KeyPool.get().acceptRuntimeKey(args[0].trim());
         }
     }
 
     public static boolean enabled() {
-        return apiKey != null && !apiKey.isBlank();
+        return KeyPool.enabled();
     }
 
-    /** Returns null on any failure so the caller can fall back. */
-    public static String ask(Universities.Uni u, String question) {
-        if (!enabled()) return null;
-        String prompt = "You are a friendly quiz-game guide card for the university \""
-                + u.name + " (" + u.abbr + ")\" in Malaysia. Known facts: located in " + u.location
-                + "; founded " + u.founded + "; type: " + u.type + "; " + u.students
-                + "; known for courses: " + u.courses + ". Fun fact: " + u.fun
-                + ". Answer the user's question in at most 3 short sentences, in a warm and playful tone. "
-                + "If you are not sure about something, say so honestly. Question: " + question;
-
-        String body = "{\"contents\":[{\"parts\":[{\"text\":"
-                + geminiJsonString(prompt) + "}]}]}";
+    /** One AI answer with automatic key failover. Returns null only on total failure. */
+    public static Result ask(Universities.Uni u, String question) {
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                            + MODEL + ":generateContent?key=" + apiKey))
-                    .timeout(Duration.ofSeconds(90))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-            HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() != 200) return null;
-            return extractText(resp.body());
-        } catch (IOException | InterruptedException e) {
+            return KeyPool.get().askWithFailover(buildPrompt(u, question));
+        } catch (NoKeysAvailableException e) {
+            System.out.println("[GeminiClient] " + e.getMessage());
             return null;
         }
     }
 
+    static String buildPrompt(Universities.Uni u, String question) {
+        return "You are the AI guide inside a university card-collecting game. The player is asking about the Malaysian university \""
+                + u.name + " (" + u.abbr + ")\".\n\n"
+                + "Card facts you already know (from the game database): located in " + u.location
+                + "; founded " + u.founded + "; type: " + u.type + "; " + u.students
+                + "; known for courses: " + u.courses + ". Fun fact: " + u.fun + ".\n\n"
+                + "How to behave:\n"
+                + "1. Sound like a helpful AI assistant, not a script. Answer naturally, like ChatGPT would — 2 to 5 sentences, or a short list if it helps.\n"
+                + "2. Be accurate: prefer verified information. If you are not sure of a specific figure (fees, rankings, requirements), say clearly that the player should check " + u.website + " instead of guessing a number.\n"
+                + "3. Never invent statistics, dates or programme names.\n"
+                + "4. The question is about " + u.name + ". Stay on that topic.\n\n"
+                + "Player's question: " + question;
+    }
+
+    /** One AI answer with automatic key failover. Returns null only on total failure. */
+    public static Result askPrompt(String prompt) {
+        try {
+            return KeyPool.get().askWithFailover(prompt);
+        } catch (NoKeysAvailableException e) {
+            System.out.println("[GeminiClient] " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** Result of one AI call: answer text plus cited web sources (if grounding was available). */
+    public static class Result {
+        public final String answer;
+        public final String[] sources;
+        public final int sourceCount;
+        public Result(String answer, String[] sources, int sourceCount) {
+            this.answer = answer;
+            this.sources = sources;
+            this.sourceCount = sourceCount;
+        }
+    }
+
+    // ---------- shared response-parsing helpers used by KeyPool ----------
+
     /** Pulls the concatenated text of candidates[].content.parts[].text out of the response. */
-    private static String extractText(String json) {
+    static String extractText(String json) {
         StringBuilder sb = new StringBuilder();
         int i = 0;
         while ((i = json.indexOf("\"text\":", i)) >= 0) {
@@ -112,8 +114,60 @@ public class GeminiClient {
         return t.isEmpty() ? null : t;
     }
 
+    /** Extracts grounding chunks (web sources) from groundingMetadata; flat [title,url,...] pairs, max 5. */
+    static String[] extractSources(String json) {
+        String[] out = new String[10];
+        int g = json.indexOf("\"groundingChunks\"");
+        if (g < 0) return out;
+        int end = json.indexOf("\"searchEntryPoint\"", g);
+        if (end < 0) end = json.indexOf("\"webSearchQueries\"", g);
+        if (end < 0) end = json.length();
+        String section = json.substring(g, Math.min(end, json.length()));
+        int idx = 0;
+        int pos = 0;
+        while (idx < 5) {
+            int chunk = section.indexOf("\"chunk\"", pos);
+            if (chunk < 0) break;
+            int uri = section.indexOf("\"uri\":", chunk);
+            int title = section.indexOf("\"title\":", chunk);
+            int nextChunk = section.indexOf("\"chunk\"", chunk + 7);
+            if (uri < 0 || uri > (nextChunk < 0 ? section.length() : nextChunk)) { pos = chunk + 7; continue; }
+            String url = strAfter(section, uri);
+            String ttl = (title >= 0 && title < (nextChunk < 0 ? section.length() : nextChunk)) ? strAfter(section, title) : "";
+            out[idx * 2] = ttl;
+            out[idx * 2 + 1] = url;
+            idx++;
+            pos = chunk + 7;
+        }
+        return out;
+    }
+
+    private static String strAfter(String s, int keyPos) {
+        int open = s.indexOf('"', s.indexOf(':', keyPos) + 1);
+        if (open < 0) return "";
+        StringBuilder b = new StringBuilder();
+        int j = open + 1;
+        while (j < s.length()) {
+            char c = s.charAt(j);
+            if (c == '\\' && j + 1 < s.length()) {
+                char e = s.charAt(j + 1);
+                if (e == 'n') b.append('\n');
+                else if (e == '"') b.append('"');
+                else if (e == '\\') b.append('\\');
+                else if (e == '/') b.append('/');
+                else if (e == 'u' && j + 5 < s.length()) {
+                    b.append((char) Integer.parseInt(s.substring(j + 2, j + 6), 16));
+                    j += 4;
+                } else b.append(e);
+                j += 2;
+            } else if (c == '"') break;
+            else { b.append(c); j++; }
+        }
+        return b.toString();
+    }
+
     /** Serializes a Java string into a JSON string literal without external libs. */
-    private static String geminiJsonString(String s) {
+    static String jsonEscape(String s) {
         StringBuilder b = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

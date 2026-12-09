@@ -16,10 +16,66 @@ public class PlayerStore {
         public int packsOpened = 0;
         /** Epoch millis of the last passive-income accrual. */
         public long lastTick = System.currentTimeMillis();
+        /** Sliding window of premium-pack open times (epoch millis) for the 5/hour limit. */
+        public long[] premiumTimes = new long[50];
+        public int premiumCount = 0;
+
+        /**
+         * Records a premium pack open into the sliding window and prunes entries
+         * older than one hour. Returns how many opens remain in the current window.
+         */
+        public int recordPremiumOpen(long now) {
+            long cutoff = now - 3_600_000L;
+            // prune expired entries (times are in insertion order; prune from the front)
+            int keep = 0;
+            for (int i = 0; i < premiumCount; i++) {
+                if (premiumTimes[i] >= cutoff) premiumTimes[keep++] = premiumTimes[i];
+            }
+            premiumCount = keep;
+            if (premiumCount < premiumTimes.length) {
+                premiumTimes[premiumCount++] = now;
+            }
+            return 5 - premiumCount; // MAX_PREMIUM_PER_HOUR minus used
+        }
+
+        /** How many premium opens are still allowed right now (prunes expired ones first). */
+        public int premiumRemaining(long now) {
+            long cutoff = now - 3_600_000L;
+            int keep = 0;
+            for (int i = 0; i < premiumCount; i++) {
+                if (premiumTimes[i] >= cutoff) premiumTimes[keep++] = premiumTimes[i];
+            }
+            premiumCount = keep;
+            return 5 - premiumCount;
+        }
+
+        /** Earliest epoch millis when a premium slot frees up (0 if one is available now). */
+        public long premiumNextAvailable(long now) {
+            if (premiumRemaining(now) > 0) return 0;
+            long oldest = Long.MAX_VALUE;
+            for (int i = 0; i < premiumCount; i++) {
+                if (premiumTimes[i] < oldest) oldest = premiumTimes[i];
+            }
+            return oldest + 3_600_000L;
+        }
         // Parallel arrays: collectionIds[i] <-> collectionCounts[i], number of pairs = collectionCount.
         public String[] collectionIds = new String[MAX_UNIS];
         public int[] collectionCounts = new int[MAX_UNIS];
         public int collectionCount = 0;
+        // Parallel arrays for universities the player has already asked about (first-question bonus tracking).
+        public String[] askedIds = new String[MAX_UNIS];
+        public int askedCount = 0;
+
+        /** True if this is the FIRST question about this university; records it. */
+        public boolean markAsked(String uniId) {
+            for (int i = 0; i < askedCount; i++) {
+                if (askedIds[i].equals(uniId)) return false;
+            }
+            if (askedCount < MAX_UNIS) {
+                askedIds[askedCount++] = uniId;
+            }
+            return true;
+        }
 
         /** Linear search for the count of a university id; returns 0 if not owned. */
         public int countOf(String uniId) {
@@ -111,6 +167,36 @@ public class PlayerStore {
             }
             pos = end + 1;
         }
+        // parse premium open times: "premiumTimes":[t1,t2,...]
+        int pi = j.indexOf("\"premiumTimes\"");
+        if (pi >= 0) {
+            int open2 = j.indexOf('[', pi);
+            int close2 = j.indexOf(']', open2);
+            if (open2 >= 0 && close2 > open2) {
+                String nums = j.substring(open2 + 1, close2);
+                for (String tok : nums.split(",")) {
+                    tok = tok.trim();
+                    if (!tok.isEmpty() && p.premiumCount < p.premiumTimes.length) {
+                        try { p.premiumTimes[p.premiumCount++] = Long.parseLong(tok); }
+                        catch (NumberFormatException ignored) {}
+                    }
+                }
+            }
+        }
+        // parse asked universities: "askedUnis":["id1","id2",...]
+        int ai = j.indexOf("\"askedUnis\"");
+        if (ai >= 0) {
+            int open3 = j.indexOf('[', ai);
+            int close3 = j.indexOf(']', open3);
+            if (open3 >= 0 && close3 > open3) {
+                for (String tok : j.substring(open3 + 1, close3).split(",")) {
+                    tok = tok.replace("\"", "").trim();
+                    if (!tok.isEmpty() && p.askedCount < MAX_UNIS) {
+                        p.askedIds[p.askedCount++] = tok;
+                    }
+                }
+            }
+        }
     }
 
     /** Adds COINS_PER_MINUTE for every elapsed minute since the last tick (capped), then re-anchors the tick. */
@@ -136,7 +222,17 @@ public class PlayerStore {
                 if (i > 0) sb.append(",");
                 sb.append("\"").append(p.collectionIds[i]).append("\":").append(p.collectionCounts[i]);
             }
-            sb.append("}}");
+            sb.append("},\"premiumTimes\":[");
+            for (int i = 0; i < p.premiumCount; i++) {
+                if (i > 0) sb.append(",");
+                sb.append(p.premiumTimes[i]);
+            }
+            sb.append("],\"askedUnis\":[");
+            for (int i = 0; i < p.askedCount; i++) {
+                if (i > 0) sb.append(",");
+                sb.append("\"").append(p.askedIds[i]).append("\"");
+            }
+            sb.append("]}");
             Files.writeString(DIR.resolve(safeId(playerId) + ".json"), sb.toString(), StandardCharsets.UTF_8);
         } catch (Exception ignored) {}
     }
