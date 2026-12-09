@@ -156,6 +156,12 @@
   .msg{max-width:80%;padding:9px 13px;border-radius:12px;font-size:.92rem;line-height:1.4;white-space:pre-wrap}
   .msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:2px}
   .msg.bot{align-self:flex-start;background:#2a3157;border-bottom-left-radius:2px}
+  .msg .srcs{margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;gap:3px}
+  .msg .srcs .src-h{font-size:.68rem;color:#8fa0d6;letter-spacing:1px;font-weight:700}
+  .msg .srcs a{color:#9fc0ff;font-size:.78rem;text-decoration:none;word-break:break-all}
+  .msg .srcs a:hover{text-decoration:underline}
+  .msg.thinking{opacity:.7;font-style:italic;animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.45}50%{opacity:.85}}
   #chatForm{display:flex;gap:8px;margin-top:12px}
   #chatInput{flex:1;background:#12162a;border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--text);font-size:.95rem;outline:none}
   #chatInput:focus{border-color:var(--accent)}
@@ -201,7 +207,7 @@
       <div class="pack premium" onclick="buyPack('premium')">
         <div class="art">🎁</div>
         <h3>Premium Pack</h3>
-        <p>10 cards · doubled Epic &amp; Legendary odds</p>
+        <p id="premiumNote">10 cards · doubled Epic, Legendary &amp; Mythic odds · 5 per hour</p>
         <button class="btn" id="premiumBtn">Open · 250 🪙</button>
       </div>
     </div>
@@ -328,8 +334,24 @@ function updateStats(){
   $("#unlockCount").textContent = Object.keys(STATE.collection).length;
   $("#totalUnlocks").textContent = UNIS.length;
   $("#basicBtn").disabled = STATE.coins < 100;
-  $("#premiumBtn").disabled = STATE.coins < 250;
+  const premiumAffordable = STATE.coins >= 250;
+  const premiumBlocked = premiumCooldownUntil > Date.now();
+  $("#premiumBtn").disabled = !premiumAffordable || premiumBlocked;
+  $("#premiumBtn").textContent = premiumBlocked
+    ? "Rate limited ⏳"
+    : "Open · 250 🪙";
+  $("#premiumNote").textContent = premiumBlocked
+    ? `5 per hour limit — next available ${new Date(premiumCooldownUntil).toLocaleTimeString()}`
+    : "10 cards · doubled Epic, Legendary & Mythic odds · 5 per hour";
 }
+
+/** Server told us when the premium window frees; remember it and re-enable when it passes. */
+let premiumCooldownUntil = 0;
+function setPremiumCooldown(untilMs){
+  if (untilMs > premiumCooldownUntil) premiumCooldownUntil = untilMs;
+  updateStats();
+}
+setInterval(()=>{ if (premiumCooldownUntil && premiumCooldownUntil <= Date.now()){ premiumCooldownUntil = 0; updateStats(); } }, 10000);
 function renderLegend(){
   const legendHTML = Object.entries(RARITY).map(([k,r])=>{
     const owned = UNIS.filter(u=>u.rarity===k && STATE.collection[u.id]).length;
@@ -588,7 +610,16 @@ async function buyPack(packId){
     show("revealView");
     $("#revealProgress").textContent = `Card 0 of ${packCards.length} — good luck!`;
     renderRevealCard();
-  } catch(e){ toast(e.message); }
+  } catch(e){
+    // premium hourly limit: parse the retry time out of the server message
+    const m = /Try again in (\d+) min (\d+) sec/.exec(e.message);
+    if (m) {
+      setPremiumCooldown(Date.now() + (+m[1]) * 60000 + (+m[2]) * 1000);
+      toast(e.message);
+    } else {
+      toast(e.message);
+    }
+  }
 }
 function renderRevealCard(){
   const area = $("#revealCardArea");
@@ -768,7 +799,7 @@ function openDetail(id){
   ].map(([k,v])=>`<div class="fact"><b>${k}:</b> ${v}</div>`).join("");
   $("#chatLog").innerHTML = "";
   addBot(`Hi! I'm your guide to ${u.name}. Ask me anything about it — or tap one of the suggested questions below.`);
-  addBot("💡 Every question you ask earns you 2 coins for new packs!");
+  addBot("💡 First question about each university earns you 100 coins! Follow-up questions earn 10.");
   $("#chips").innerHTML = ["Where is it located?","When was it founded?","What courses does it offer?","Tell me a fun fact"]
     .map(q=>`<span class="chip" onclick="askQ(this.textContent)">${q}</span>`).join("");
   show("detailView");
@@ -795,21 +826,63 @@ function addMsg(text, who){
   d.className = "msg " + who; d.textContent = text;
   $("#chatLog").appendChild(d);
   $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
+  return d;
 }
 const addBot = t => addMsg(t, "bot");
+
+/** Adds a bot message plus its web-source links (used for grounded AI answers). */
+function addBotWithSources(answer, sources, sourceTag){
+  const d = addMsg(answer, "bot");
+  if (sources && sources.length){
+    const box = document.createElement("div");
+    box.className = "srcs";
+    const h = document.createElement("div");
+    h.className = "src-h";
+    h.textContent = "🔗 SOURCES · researched via " + (sourceTag === "gemini" ? "Gemini + Google Search" : "built-in guide");
+    box.appendChild(h);
+    sources.forEach(s => {
+      if (!s.url) return;
+      const a = document.createElement("a");
+      a.href = s.url; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = s.title && s.title !== s.url ? s.title + " — " + hostname(s.url) : s.url;
+      box.appendChild(a);
+    });
+    d.appendChild(box);
+  }
+}
+function hostname(u){
+  try { return new URL(u).hostname.replace(/^www\./,""); } catch(e){ return u; }
+}
+
+// while the AI is researching, show a thinking indicator
+function addThinking(){
+  const d = addMsg("🤔 Thinking and researching the web…", "bot");
+  d.classList.add("thinking");
+  return d;
+}
 
 async function askQ(q){
   if (!currentUni) return;
   addMsg(q, "user");
+  const thinking = addThinking();
   try {
     const res = await api("/api/chat", {uniId: currentUni.id, question: q, playerId});
-    addBot(res.answer + (res.earned > 0 ? `\n\n+${res.earned} 🪙 for asking!` : ""), "bot");
+    thinking.remove();
+    addBotWithSources(
+      res.answer + (res.earned > 0 ? `\n\n+${res.earned} 🪙 for asking!` : ""),
+      res.sources || [],
+      res.source
+    );
     if (res.earned > 0) {
       const st = await api("/api/state?playerId=" + encodeURIComponent(playerId));
       STATE.coins = st.coins;
       updateStats();
     }
-  } catch(e){ addBot("Sorry, I couldn't answer that right now.", "bot"); }
+  } catch(e){
+    thinking.remove();
+    // off-topic and other chat errors come back with the server's friendly message
+    addBot(e.message, "bot");
+  }
 }
 $("#chatForm").addEventListener("submit", e=>{
   e.preventDefault();
@@ -846,7 +919,7 @@ $("#resetBtn").addEventListener("click", async ()=>{
     UNIS = await api("/api/universities");
     UNIS.forEach(u => UNI_MAP[u.id] = u);
     STATE = await api("/api/state?playerId=" + encodeURIComponent(playerId));
-    $("#shopSub").innerHTML = `Each pack contains <b>10 cards</b> from <b>${UNIS.length} Malaysian universities</b> (public, private, branch campuses & university colleges). Earn 25 coins back per pack — plus <b>10 coins every minute</b> and <b>2 coins per question asked</b>.`;
+    $("#shopSub").innerHTML = `Each pack contains <b>10 cards</b> from <b>${UNIS.length} Malaysian universities</b> (public, private, branch campuses & university colleges). Earn 25 coins back per pack — plus <b>10 coins every minute</b> and <b>100 coins for your first question about each university</b> (10 after that).`;
     $("#dropRates").innerHTML = Object.entries(RARITY).map(([k,r])=>`
       <div class="dr">
         <span class="pct" style="color:${r.color}">${r.rate}</span>
