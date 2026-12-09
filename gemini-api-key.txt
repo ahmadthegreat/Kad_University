@@ -1,0 +1,5 @@
+# KadUniversiti Gemini API keys — one per line, lines starting with # are ignored
+AQ.Ab8RN6LUOfw84O2scIs4BZhtEc_1Sm-FxyCcMz4r3EMusmpbYA
+AQ.Ab8RN6ISBFlylElB1CaqVKqqWovhR9DN8a3OTWcdTRGvRHxU4Q
+AQ.Ab8RN6KbHRJoWGvDWAqLV4LuSN_KUlkODnKNTWfM3s1bsZ5QMg
+AQ.Ab8RN6I0HVEstkZU7984I78M0oEBuHcyTs4_KcUrPjN8otII-Q
