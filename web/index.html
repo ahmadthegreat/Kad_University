@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KadUniversiti — Malaysian University Card Game</title>
+<style>
+  :root{
+    --bg:#0b0e1a; --bg2:#141a30; --card:#1c2340; --line:#2c3560;
+    --text:#e8ecff; --muted:#9aa3c7; --gold:#ffc94d; --accent:#6c8cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,sans-serif}
+  body{background:radial-gradient(1200px 600px at 50% -10%, #1c2448, var(--bg) 60%);color:var(--text);min-height:100vh}
+  header{padding:18px 28px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:10px}
+  #mainNav{display:flex;gap:10px}
+  header h1{font-size:1.4rem;letter-spacing:1px}
+  header h1 span{color:var(--gold)}
+  #stats{display:flex;gap:18px;color:var(--muted);font-size:.95rem;flex-wrap:wrap;align-items:center}
+  #stats b{color:var(--text)}
+  main{max-width:1180px;margin:0 auto;padding:24px}
+  .view{display:none}
+  .view.active{display:block}
+  h2{margin-bottom:6px;font-size:1.5rem}
+  .sub{color:var(--muted);margin-bottom:22px}
+
+  .btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:1rem;cursor:pointer}
+  .btn:hover{filter:brightness(1.15)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+
+  /* pack shop */
+  #packs{display:flex;gap:20px;flex-wrap:wrap}
+  .pack{background:linear-gradient(160deg,#232b52,#1a2040);border:1px solid var(--line);border-radius:16px;padding:22px;width:270px;text-align:center;cursor:pointer;transition:.2s}
+  .pack:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 12px 30px rgba(108,140,255,.2)}
+  .pack .art{font-size:3.4rem;margin:8px 0}
+  .pack h3{margin-bottom:4px}
+  .pack p{color:var(--muted);font-size:.85rem;margin-bottom:14px}
+  .pack.premium{border-color:#6a5520}
+  .pack.premium:hover{border-color:var(--gold);box-shadow:0 12px 30px rgba(255,201,77,.2)}
+
+  /* reveal */
+  #revealStage{text-align:center}
+  #revealCardArea{display:flex;justify-content:center;align-items:center;min-height:480px;margin:10px 0 20px;perspective:1000px}
+  .flip{position:relative;width:300px;height:470px;transform-style:preserve-3d;transition:transform .6s;cursor:pointer}
+  .flip.flipped{transform:rotateY(180deg)}
+  .flip-face{position:absolute;inset:0;border-radius:18px;backface-visibility:hidden;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.55);pointer-events:none}
+  .back-face{background:linear-gradient(150deg,#2a3260,#171c38);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+  .back-face .q{font-size:4.5rem;color:#3d4780}
+  .back-face .logo{color:var(--muted);letter-spacing:3px;font-size:.8rem}
+  .front-face{transform:rotateY(180deg)}
+  .flipnote{color:var(--muted);font-size:.85rem;margin-top:6px}
+  #revealProgress{color:var(--muted);margin-bottom:6px}
+
+  /* ===== full-art university cards ===== */
+  .ucard{position:relative;width:300px;height:470px;border-radius:18px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.55);isolation:isolate}
+  .ucard .bg{position:absolute;inset:0;z-index:0}
+  .ucard .bg svg{width:100%;height:100%;display:block}
+  .ucard .frame{position:absolute;inset:0;z-index:4;border-radius:18px;pointer-events:none}
+  .f-common{box-shadow:inset 0 0 0 2px #5a6690}
+  .f-uncommon{box-shadow:inset 0 0 0 2px #4ade80, inset 0 0 30px rgba(74,222,128,.18)}
+  .u-uncommon .uname{color:#7ee2a8}
+  .c-uncommon{background:linear-gradient(165deg,#2f7a4f,#17402c);border:1px solid #4ade80;box-shadow:0 8px 22px rgba(74,222,128,.3)}
+  .f-rare{box-shadow:inset 0 0 0 2px #4d7fd0, inset 0 0 30px rgba(90,169,255,.15)}
+  .f-epic{box-shadow:inset 0 0 0 2px #9a6ff0, inset 0 0 34px rgba(176,125,255,.22)}
+  .f-legend{box-shadow:inset 0 0 0 2px var(--gold), inset 0 0 40px rgba(255,201,77,.3)}
+  .f-mythic{box-shadow:inset 0 0 0 2px transparent;animation:mythicFrame 3s linear infinite}
+  @keyframes mythicFrame{
+    0%{box-shadow:inset 0 0 0 2px #ff5e5e, inset 0 0 40px rgba(255,110,110,.3)}
+    20%{box-shadow:inset 0 0 0 2px #ffb84d, inset 0 0 40px rgba(255,184,77,.3)}
+    40%{box-shadow:inset 0 0 0 2px #7dff5e, inset 0 0 40px rgba(125,255,94,.3)}
+    60%{box-shadow:inset 0 0 0 2px #5ecfff, inset 0 0 40px rgba(94,207,255,.3)}
+    80%{box-shadow:inset 0 0 0 2px #b35eff, inset 0 0 40px rgba(179,94,255,.3)}
+    100%{box-shadow:inset 0 0 0 2px #ff5e5e, inset 0 0 40px rgba(255,110,110,.3)}
+  }
+  .u-mythic .uname{color:#fff;text-shadow:0 0 10px rgba(255,255,255,.6);animation:mythicText 3s linear infinite}
+  @keyframes mythicText{
+    0%{color:#ff5e5e}20%{color:#ffb84d}40%{color:#7dff5e}60%{color:#5ecfff}80%{color:#b35eff}100%{color:#ff5e5e}
+  }
+  .rt-mythic{background:linear-gradient(90deg,#ff5e5e,#ffb84d,#7dff5e,#5ecfff,#b35eff);color:#0b0e1a}
+  .c-mythic{background:linear-gradient(135deg,#3d1d1d,#3d2e0d,#163a16,#0d2540,#2a0d3d);border:1px solid transparent;box-shadow:0 8px 30px rgba(255,110,199,.4)}
+  .ucard .bottom{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:44px 18px 16px;background:linear-gradient(180deg, transparent, rgba(5,8,18,.88) 45%);display:flex;flex-direction:column;gap:3px}
+  .ucard .uname{font-size:1.5rem;font-weight:800;line-height:1.15;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+  .u-common .uname{color:#c9d4f5}
+  .u-rare .uname{color:#9fcaff}
+  .u-epic .uname{color:#d3b3ff}
+  .u-legend .uname{color:#ffd97a}
+  .ucard .uline{font-size:.85rem;color:#cfd6ee;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  .ucard .uline.small{font-size:.72rem;color:#9aa3c7;font-weight:600;letter-spacing:.5px}
+  .ucard .stars{position:absolute;right:14px;bottom:16px;z-index:5;display:flex;flex-direction:column;gap:6px;align-items:center}
+  .star{width:22px;height:22px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+  .star.off{opacity:.22}
+  .new-badge{position:absolute;top:12px;left:12px;z-index:5;background:#2ecc71;color:#04290f;font-size:.72rem;font-weight:800;padding:4px 12px;border-radius:99px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+  .sell-tag{position:absolute;bottom:14px;left:10px;z-index:6;background:rgba(20,26,48,.92);border:1px solid var(--gold);color:var(--gold);font-size:.7rem;font-weight:700;padding:5px 10px;border-radius:99px;cursor:pointer;transition:.15s}
+  .sell-tag:hover{background:var(--gold);color:#201500}
+  .new-badge.dup{background:#8fa0d6;color:#10142a}
+  .rarity-ribbon{position:absolute;top:12px;right:12px;z-index:5;font-size:.68rem;font-weight:800;letter-spacing:1.5px;padding:5px 14px;border-radius:99px;color:#0b0e1a;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+  .rt-common{background:#8fa0d6}.rt-uncommon{background:#4ade80}.rt-rare{background:#5aa9ff}.rt-epic{background:#b07dff}.rt-legend{background:var(--gold)}
+  .locked-card{position:relative;width:300px;height:470px;border-radius:18px;border:1px dashed #2c3560;background:#12162a;color:#3a4368;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+  .locked-card .e{font-size:3.5rem;opacity:.5}
+  .locked-card .t{letter-spacing:3px;font-weight:800;font-size:1.4rem;color:#4d567e}
+
+  #collection{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;justify-items:center}
+  #catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;justify-items:center}
+  #catalog .ucard,#catalog .locked-card{width:170px;height:266px;border-radius:12px}
+  #catalog .ucard .uname{font-size:.9rem}
+  #catalog .ucard .uline{font-size:.68rem}
+  #catalog .ucard .uline.small{font-size:.58rem}
+  #collection .ucard .bottom{padding:30px 10px 10px}
+  #catalog .ucard .stars{right:8px;top:36px;bottom:auto;flex-direction:row;gap:2px;padding:3px 6px;background:rgba(10,14,28,.65);border-radius:99px}
+  #catalog .star{width:11px;height:11px}
+  #catalog .ucard .rarity-ribbon{font-size:.55rem;padding:3px 8px;top:8px;right:8px}
+  #catalog .ucard.not-owned{filter:grayscale(1) brightness(.45)}
+  #catalog .ucard.not-owned:hover{filter:grayscale(.6) brightness(.6)}
+  .sortbar{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+  #dropRates{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px;padding:12px 16px;background:rgba(28,35,64,.6);border:1px solid var(--line);border-radius:12px}
+  #dropRates .dr{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:70px}
+  #dropRates .dr .pct{font-weight:800;font-size:.95rem}
+  #dropRates .dr .lbl{font-size:.7rem;letter-spacing:1px;color:var(--muted)}
+  #dropRates .dr .bar{width:64px;height:5px;border-radius:99px;background:rgba(0,0,0,.4);overflow:hidden}
+  #dropRates .dr .bar i{display:block;height:100%;border-radius:99px}
+  #sortSel{background:#12162a;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:8px 12px;font-size:.9rem;outline:none;cursor:pointer}
+  #collection .ucard,#collection .locked-card{width:170px;height:266px;border-radius:12px}
+  #collection .ucard .uname{font-size:.9rem}
+  #collection .ucard .uline{font-size:.68rem}
+  #collection .ucard .uline.small{font-size:.58rem}
+  #collection .ucard .bottom{padding:30px 10px 10px}
+  #collection .ucard .stars{right:8px;top:36px;bottom:auto;flex-direction:row;gap:2px;padding:3px 6px;background:rgba(10,14,28,.65);border-radius:99px}
+  #collection .star{width:11px;height:11px}
+  #summaryGrid .ucard .stars{right:8px;top:36px;bottom:auto;flex-direction:row;gap:2px;padding:3px 6px;background:rgba(10,14,28,.65);border-radius:99px}
+  #summaryGrid .star{width:11px;height:11px}
+  #summaryGrid .ucard{width:170px;height:266px;border-radius:12px}
+  #summaryGrid .ucard .uname{font-size:.9rem}
+  #summaryGrid .ucard .uline{font-size:.68rem}
+  #summaryGrid .ucard .uline.small{font-size:.58rem}
+  #summaryGrid .ucard .bottom{padding:30px 10px 10px}
+  #summaryGrid .ucard .rarity-ribbon{font-size:.55rem;padding:3px 8px;top:8px;right:8px}
+  #summaryGrid .ucard .new-badge{font-size:.55rem;padding:3px 8px;top:8px;left:8px}
+  #collection .ucard .rarity-ribbon{font-size:.55rem;padding:3px 8px;top:8px;right:8px}
+  #collection .ucard .new-badge{font-size:.55rem;padding:3px 8px;top:8px;left:8px}
+  #collection .locked-card .e{font-size:2.2rem}
+  #collection .locked-card .t{font-size:1rem}
+  #colLegend{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:18px;color:var(--muted);font-size:.8rem;align-items:center}
+  #colLegend .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle}
+
+  /* detail / chat */
+  #detailTop{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:20px;align-items:flex-start}
+  #detailTop .ucard{flex-shrink:0}
+  #uniInfo{flex:1;min-width:260px}
+  #uniInfo h2{margin-bottom:10px}
+  #facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:14px 0 22px}
+  .fact{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.88rem;color:var(--muted)}
+  .fact b{color:var(--text)}
+
+  #chat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;height:360px;display:flex;flex-direction:column}
+  #chatLog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:6px}
+  .msg{max-width:80%;padding:9px 13px;border-radius:12px;font-size:.92rem;line-height:1.4;white-space:pre-wrap}
+  .msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:2px}
+  .msg.bot{align-self:flex-start;background:#2a3157;border-bottom-left-radius:2px}
+  #chatForm{display:flex;gap:8px;margin-top:12px}
+  #chatInput{flex:1;background:#12162a;border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--text);font-size:.95rem;outline:none}
+  #chatInput:focus{border-color:var(--accent)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:#222a4d;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:6px 12px;font-size:.8rem;cursor:pointer}
+  .chip:hover{color:var(--text);border-color:var(--accent)}
+  .back{margin-bottom:16px;display:inline-block}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--gold);color:#201500;padding:12px 22px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:.3s;z-index:99}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-8px)}
+  .loading{color:var(--muted);padding:40px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎓 Kad<span>Universiti</span></h1>
+  <nav id="mainNav">
+    <button class="btn" id="navShop">🏪 Shop</button>
+    <button class="btn ghost" id="navCol">📚 Collection</button>
+    <button class="btn ghost" id="navCat">🗂️ Catalog</button>
+  </nav>
+  <div id="stats">
+    <span>Coins: <b id="coinCount">–</b> 🪙</span>
+    <span>Cards: <b id="cardCount">–</b></span>
+    <span>Packs: <b id="packCount">–</b></span>
+    <span>Unlocks: <b id="unlockCount">–</b>/<span id="totalUnlocks">–</span></span>
+    <button class="btn ghost" id="resetBtn">Reset</button>
+  </div>
+</header>
+
+<main>
+  <!-- SHOP -->
+  <section id="shopView" class="view active">
+    <h2>Open a Pack</h2>
+    <p class="sub" id="shopSub">Each pack contains <b>10 cards</b> of Malaysian universities.</p>
+    <div id="dropRates"></div>
+    <div id="packs">
+      <div class="pack" onclick="buyPack('basic')">
+        <div class="art">📦</div>
+        <h3>Basic Pack</h3>
+        <p>10 cards · standard odds</p>
+        <button class="btn" id="basicBtn">Open · 100 🪙</button>
+      </div>
+      <div class="pack premium" onclick="buyPack('premium')">
+        <div class="art">🎁</div>
+        <h3>Premium Pack</h3>
+        <p>10 cards · doubled Epic &amp; Legendary odds</p>
+        <button class="btn" id="premiumBtn">Open · 250 🪙</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- REVEAL -->
+  <section id="revealView" class="view">
+    <h2>Pack Opening</h2>
+    <p id="revealProgress"></p>
+    <div id="revealCardArea"></div>
+    <button class="btn ghost" id="skipBtn">Skip to end</button>
+    <p class="flipnote" id="revealHint"></p>
+  </section>
+
+  <!-- COLLECTION -->
+  <section id="collectionView" class="view">
+    <h2>My Collection</h2>
+    <p class="sub">Click an unlocked university card to open its profile and ask questions about it.</p>
+    <div class="sortbar">
+      <span style="color:var(--muted);font-size:.85rem">Sort by:</span>
+      <select id="sortSel">
+        <option value="rarity">Rarity (highest first)</option>
+        <option value="dupes">Most duplicates</option>
+        <option value="name">Name (A–Z)</option>
+        <option value="founded">Newest university</option>
+        <option value="oldest">Oldest university</option>
+        <option value="newonly">New pulls only</option>
+      </select>
+    </div>
+    <div id="colLegend"></div>
+    <div id="collection"><div class="loading">Loading collection…</div></div>
+  </section>
+
+  <!-- CATALOG -->
+  <section id="catalogView" class="view">
+    <h2>Catalog</h2>
+    <p class="sub">Every university card in the game. Uncollected ones are grayed out — keep opening packs to complete the set!</p>
+    <div id="catLegend"></div>
+    <div id="catalog"><div class="loading">Loading catalog…</div></div>
+  </section>
+
+  <!-- DETAIL -->
+  <section id="detailView" class="view">
+    <button class="btn ghost back" id="backToCol">← Back to collection</button>
+    <div id="detailTop">
+      <div id="miniCard"></div>
+      <div id="uniInfo"></div>
+    </div>
+    <div id="facts"></div>
+    <h3 style="margin-bottom:10px">Ask about this university</h3>
+    <div id="chat">
+      <div id="chatLog"></div>
+      <form id="chatForm">
+        <input id="chatInput" placeholder="e.g. Where is it located? What courses does it offer?" autocomplete="off">
+        <button class="btn" type="submit">Send</button>
+      </form>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+
+  <nav style="display:none"></nav>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+// Surface uncaught errors visibly (also helps diagnose in-game issues)
+window.addEventListener("error", e => {
+  let el = document.getElementById("errbox");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "errbox";
+    el.style.cssText = "position:fixed;bottom:60px;left:8px;right:8px;background:#5e1a1a;color:#ffd6d6;border:1px solid #a33;padding:8px;font:12px monospace;z-index:9999;max-height:160px;overflow:auto;border-radius:8px";
+    document.body.appendChild(el);
+  }
+  el.textContent += "ERR: " + e.message + " @" + (e.filename||"") + ":" + e.lineno + "\n";
+});
+let playerId = localStorage.getItem("kaduniversiti_pid");
+if (!playerId) {
+  playerId = "p" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem("kaduniversiti_pid", playerId);
+}
+
+let UNIS = [];
+let UNI_MAP = {};
+let STATE = {coins:0, totalCards:0, packsOpened:0, collection:{}};
+
+const RARITY = {
+  common:{label:"Common", color:"#8fa0d6", stars:1, rate:"40%"},
+  uncommon:{label:"Uncommon", color:"#4ade80", stars:2, rate:"27%"},
+  rare:{label:"Rare", color:"#5aa9ff", stars:3, rate:"19%"},
+  epic:{label:"Epic", color:"#b07dff", stars:4, rate:"10%"},
+  legend:{label:"Legendary", color:"#ffc94d", stars:5, rate:"3%"},
+  mythic:{label:"Mythic", color:"#ff6ec7", stars:6, rate:"1%"},
+};
+
+const $ = s => document.querySelector(s);
+
+async function api(path, body){
+  const opts = body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined;
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = "request failed";
+    try { msg = (await r.json()).error || msg; } catch(e){}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function show(view){
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+  $("#"+view).classList.add("active");
+  window.scrollTo(0,0);
+}
+function updateStats(){
+  $("#coinCount").textContent = STATE.coins;
+  $("#cardCount").textContent = STATE.totalCards;
+  $("#packCount").textContent = STATE.packsOpened;
+  $("#unlockCount").textContent = Object.keys(STATE.collection).length;
+  $("#totalUnlocks").textContent = UNIS.length;
+  $("#basicBtn").disabled = STATE.coins < 100;
+  $("#premiumBtn").disabled = STATE.coins < 250;
+}
+function renderLegend(){
+  const legendHTML = Object.entries(RARITY).map(([k,r])=>{
+    const owned = UNIS.filter(u=>u.rarity===k && STATE.collection[u.id]).length;
+    const total = UNIS.filter(u=>u.rarity===k).length;
+    return `<span><span class="dot" style="background:${r.color}"></span>${r.label}: <b style="color:var(--text)">${owned}/${total}</b></span>`;
+  }).join("") + `<span style="margin-left:auto">Completion: <b style="color:var(--gold)">${Object.keys(STATE.collection).length}/${UNIS.length}</b></span>`;
+  $("#colLegend").innerHTML = legendHTML;
+  const catLegend = $("#catLegend");
+  if (catLegend) catLegend.innerHTML = legendHTML;
+}
+
+// ---- catalog: every card, gray when uncollected ----
+function renderCatalog(){
+  const el = $("#catalog");
+  el.innerHTML = UNIS.map(u=>{
+    const n = STATE.collection[u.id];
+    if (!n) {
+      return `<div class="ucard u-${u.rarity} not-owned" style="width:170px;height:266px">
+        <div class="bg">${cardArtHTML(u)}</div>
+        <div class="frame f-${u.rarity}"></div>
+        <div class="rarity-ribbon rt-${u.rarity}">${RARITY[u.rarity].label.toUpperCase()}</div>
+        <div class="bottom">
+          <div class="uname">${u.name}</div>
+          <div class="uline small" style="letter-spacing:2px">NOT COLLECTED</div>
+        </div>
+        <div class="stars">${starsHTML(u.rarity)}</div>
+      </div>`;
+    }
+    return cardHTML(u, {onclick:`openDetail('${u.id}')`, count:n, style:"width:170px;height:266px"});
+  }).join("");
+  renderLegend();
+}
+
+/* ============================================================
+   Full-art card backgrounds: a unique stylized university
+   building scene per card, seeded from the university id.
+   ============================================================ */
+function hashSeed(str){
+  let h = 2166136261;
+  for (let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function rng(seed){
+  let s = seed;
+  return () => {
+    s |= 0; s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const SKY = {
+  common:["#8f9ab8","#5a6488"],
+  uncommon:["#5fae7f","#2c5a41"],
+  rare:["#6fa3d8","#2e4a80"],
+  epic:["#9b7fd4","#4a2f85"],
+  legend:["#e8b64a","#8a5a12"],
+  mythic:["#d88fb0","#5a2e6e"],
+};
+const DARK = {
+  common:["#2e3550","#1c2138"],
+  uncommon:["#1e4030","#12291d"],
+  rare:["#22355e","#12203f"],
+  epic:["#38226b","#1e1240"],
+  legend:["#6e4a0e","#3d2706"],
+  mythic:["#2a1a44","#160d29"],
+};
+
+// Full-art background: layered geometric campus scene with a university building.
+function cardArt(u){
+  const rand = rng(hashSeed(u.id));
+  const sky = SKY[u.rarity], dark = DARK[u.rarity];
+  const W = 300, H = 470;
+  const midY = 300 + rand()*60;                  // horizon line
+  const g = (a,b)=>a+rand()*(b-a);
+
+  // sun / moon
+  const sunX = g(40, W-60), sunY = g(50, 120), sunR = g(16, 28);
+
+  // main building footprint
+  const bw = g(120, 190), bh = g(70, 110);
+  const bx = (W-bw)/2 + g(-20, 20), by = midY - bh;
+  const towerW = g(26, 40), towerH = g(60, 110);
+  const towerX = bx + bw/2 - towerW/2;
+  const dome = rand() > 0.45;
+
+  // windows
+  let wins = "";
+  const cols = Math.max(3, Math.floor(bw/26)), rows = Math.max(2, Math.floor(bh/30));
+  for (let r=0;r<rows;r++) for (let c=0;c<cols;c++){
+    if (rand() > .25){
+      const wx = bx + 10 + c*(bw-20)/cols, wy = by + 14 + r*(bh-16)/rows;
+      wins += `<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="7" height="10" fill="${dark[1]}" opacity=".85"/>`;
+    }
+  }
+  // side buildings (left & right silhouettes)
+  function side(sx, w0, flip){
+    const h0 = g(40, 90);
+    let s = `<rect x="${sx}" y="${(midY-h0).toFixed(1)}" width="${w0.toFixed(1)}" height="${h0.toFixed(1)}" fill="${dark[0]}"/>`;
+    if (rand() > .4) s += `<polygon points="${sx},${midY-h0} ${sx+w0/2},${midY-h0-g(15,45)} ${sx+w0},${midY-h0}" fill="${dark[0]}"/>`;
+    return s;
+  }
+  const leftB = side(g(-10, 40), g(50, 90));
+  const rightB = side(g(W-80, W-40), g(50, 90));
+
+  // trees
+  let trees = "";
+  for (let i=0;i<6;i++){
+    const tx = g(10, W-10), ty = midY + g(4, 26), ts = g(6, 12);
+    if (tx > bx-15 && tx < bx+bw+15) continue;
+    trees += `<polygon points="${tx},${ty-ts*2} ${tx-ts},${ty} ${tx+ts},${ty}" fill="${dark[0]}"/>`;
+  }
+
+  // diagonal light shard (like the reference's split background)
+  const shardY = midY - g(20, 70);
+  const shard = `<polygon points="0,${shardY+90} ${W},${shardY-60} ${W},${shardY+40} 0,${shardY+190}" fill="#ffffff" opacity=".08"/>`;
+
+  return `
+  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="sky${u.id}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/>
+      </linearGradient>
+      <linearGradient id="gnd${u.id}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${dark[0]}"/><stop offset="1" stop-color="${dark[1]}"/>
+      </linearGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#sky${u.id})"/>
+    <circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="${sunR.toFixed(1)}" fill="#ffffff" opacity=".75"/>
+    <circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="${(sunR*1.7).toFixed(1)}" fill="#ffffff" opacity=".15"/>
+    ${shard}
+    ${leftB}${rightB}
+    <!-- main building -->
+    <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${dark[0]}"/>
+    <polygon points="${bx.toFixed(1)},${by.toFixed(1)} ${(bx+bw/2).toFixed(1)},${(by-g(14,30)).toFixed(1)} ${(bx+bw).toFixed(1)},${by.toFixed(1)}" fill="${dark[1]}"/>
+    <rect x="${towerX.toFixed(1)}" y="${(by-towerH).toFixed(1)}" width="${towerW.toFixed(1)}" height="${towerH.toFixed(1)}" fill="${dark[1]}"/>
+    ${dome
+      ? `<path d="M ${towerX} ${by-towerH} Q ${towerX+towerW/2} ${by-towerH-26} ${towerX+towerW} ${by-towerH} Z" fill="${dark[1]}"/>
+         <rect x="${(towerX+towerW/2-1.5).toFixed(1)}" y="${(by-towerH-38).toFixed(1)}" width="3" height="14" fill="${dark[1]}"/>`
+      : `<polygon points="${towerX},${by-towerH} ${towerX+towerW/2},${by-towerH-g(16,26)} ${towerX+towerW},${by-towerH}" fill="${dark[1]}"/>`}
+    <circle cx="${(towerX+towerW/2).toFixed(1)}" cy="${(by-towerH/2).toFixed(1)}" r="${(towerW*.28).toFixed(1)}" fill="#ffffff" opacity=".8"/>
+    ${wins}
+    <!-- columns at base -->
+    ${Array.from({length: Math.floor(bw/22)}, (_,i)=>`<rect x="${(bx+8+i*22).toFixed(1)}" y="${(by+bh-18).toFixed(1)}" width="6" height="18" fill="${dark[1]}" opacity=".7"/>`).join("")}
+    <!-- ground -->
+    <rect x="0" y="${midY.toFixed(1)}" width="${W}" height="${(H-midY).toFixed(1)}" fill="url(#gnd${u.id})"/>
+    ${trees}
+  </svg>`;
+}
+
+function starsHTML(rarity){
+  const n = RARITY[rarity].stars;
+  let out = "";
+  for (let i=0;i<6;i++){
+    const on = i < n;
+    out += `<svg class="star ${on?"":"off"}" viewBox="0 0 24 24"><path fill="${on?starFill(rarity,i):"#3d4780"}" stroke="#1a1f33" stroke-width="1"
+      d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>`;
+  }
+  return out;
+}
+function starFill(rarity, i){
+  if (rarity !== "mythic") return RARITY[rarity].color;
+  const rainbow = ["#ff5e5e","#ffb84d","#7dff5e","#5ecfff","#b35eff","#ff6ec7"];
+  return rainbow[i % rainbow.length];
+}
+
+// Builds a full-art card element's inner HTML (used in collection, reveal, catalog and detail).
+// Uses the real photo from web/img/<id>.<ext> when present (IMG_EXTS known at boot),
+// otherwise falls back to the generated SVG building scene.
+const IMG_EXTS = ["jpg","jpeg","png","webp","avif","gif"];
+let photoIndex = {};   // uniId -> filename, filled by probePhotos()
+
+function cardArtHTML(u){
+  const f = photoIndex[u.id];
+  if (f) return `<img src="img/${f}" alt="${u.name}" style="width:100%;height:100%;object-fit:cover">`;
+  return cardArt(u);
+}
+
+async function probePhotos(){
+  // discover which images exist with a parallel HEAD probe (fast, cached by the server path)
+  const probes = UNIS.flatMap(u => IMG_EXTS.map(ext =>
+    fetch(`img/${u.id}.${ext}`, {method:"HEAD"})
+      .then(r => { if (r.ok) photoIndex[u.id] = `${u.id}.${ext}`; })
+      .catch(()=>{})
+  ));
+  await Promise.all(probes);
+}
+
+function cardHTML(u, opts){
+  const o = opts || {};
+  // pack-opening cards come from the API with a subset of fields; fill in from the dataset when available
+  const full = UNI_MAP[u.id] || u;
+  const r = RARITY[u.rarity];
+  const loc = full.location ? full.location.split(" (")[0].toUpperCase() : "";
+  return `
+  <div class="ucard u-${u.rarity}" ${o.onclick?`onclick="${o.onclick}"`:""} style="${o.style||""}">
+    <div class="bg">${cardArtHTML(full)}</div>
+    <div class="frame f-${u.rarity}"></div>
+    ${o.badge ? `<div class="new-badge ${o.badge==="dup"?"dup":""}">${o.badge==="dup"?"DUPLICATE":"NEW!"}</div>` : ""}
+    <div class="rarity-ribbon rt-${u.rarity}">${r.label.toUpperCase()}</div>
+    <div class="bottom">
+      <div class="uname">${full.name}</div>
+      ${full.nickname ? `<div class="uline">${full.nickname}</div>` : ""}
+      <div class="uline small">EST. ${full.founded || "?"}${loc ? " · " + loc : ""} · ${o.count?("×"+o.count+" OWNED"):""}</div>
+    </div>
+    <div class="stars">${starsHTML(u.rarity)}</div>
+    ${o.extra || ""}
+  </div>`;
+}
+
+// ---- collection with sorting ----
+const RARITY_ORDER = {mythic:0, legend:1, epic:2, rare:3, uncommon:4, common:5};
+let sortMode = "rarity";
+$("#sortSel").addEventListener("change", e => { sortMode = e.target.value; renderCollection(); });
+
+function sortedOwned(){
+  const owned = UNIS.filter(u => STATE.collection[u.id]);
+  const by = {
+    rarity:  (a,b) => RARITY_ORDER[a.rarity]-RARITY_ORDER[b.rarity] || a.name.localeCompare(b.name),
+    dupes:   (a,b) => STATE.collection[b.id]-STATE.collection[a.id] || RARITY_ORDER[a.rarity]-RARITY_ORDER[b.rarity],
+    name:    (a,b) => a.name.localeCompare(b.name),
+    founded: (a,b) => b.founded-a.founded,
+    oldest:  (a,b) => a.founded-b.founded,
+    newonly: (a,b) => RARITY_ORDER[a.rarity]-RARITY_ORDER[b.rarity] || a.name.localeCompare(b.name),
+  };
+  let list = owned.sort(by[sortMode] || by.rarity);
+  if (sortMode === "newonly") list = list.filter(u => STATE.collection[u.id] === 1);
+  return list;
+}
+
+function renderCollection(){
+  const el = $("#collection");
+  const list = sortedOwned();
+  if (!list.length){
+    el.innerHTML = `<div class="loading">No cards yet — open a pack in the Shop!</div>`;
+  } else {
+    el.innerHTML = list.map(u => {
+      const n = STATE.collection[u.id];
+      const sellTag = n >= 2 ? `<div class="sell-tag" onclick="event.stopPropagation();sellCard('${u.id}')" title="Sell 1 duplicate">💰 Sell +${sellValue(u.rarity)}🪙</div>` : "";
+      return cardHTML(u, {onclick:`openDetail('${u.id}')`, count:n, extra:sellTag});
+    }).join("");
+  }
+  renderLegend();
+}
+
+// ---- pack opening ----
+let packCards = [], revealed = 0;
+async function buyPack(packId){
+  try {
+    const res = await api("/api/pack/open", {packId, playerId});
+    STATE.coins = res.coins; STATE.totalCards = res.totalCards; STATE.packsOpened = res.packsOpened;
+    STATE.collection = {};
+    (res.unlocked||[]).forEach(id => STATE.collection[id] = 1);
+    packCards = res.cards; revealed = 0;
+    updateStats(); renderCollection();
+    show("revealView");
+    $("#revealProgress").textContent = `Card 0 of ${packCards.length} — good luck!`;
+    renderRevealCard();
+  } catch(e){ toast(e.message); }
+}
+function renderRevealCard(){
+  const area = $("#revealCardArea");
+  if (revealed >= packCards.length){
+    showPackSummary();
+    return;
+  }
+  area.innerHTML = `<div class="flip" id="flip" onclick="revealClick()">
+    <div class="flip-face back-face"><div class="q">?</div><div class="logo">KADUNIVERSITI</div></div>
+    <div class="flip-face front-face" id="frontFace"></div>
+  </div>`;
+  $("#revealHint").textContent = "Click the card to reveal it";
+}
+// After the last card: show every pull in a grid with a way back to the shop.
+function showPackSummary(){
+  const area = $("#revealCardArea");
+  const news = packCards.filter(c => c.isNew).length;
+  area.innerHTML = `
+    <div style="width:100%">
+      <div style="font-size:1.4rem;margin-bottom:6px">🎉 Pack complete! +25 🪙 earned</div>
+      <div style="color:var(--muted);font-size:.9rem;margin-bottom:16px">${news} new card${news===1?"":"s"} this pack</div>
+      <div id="summaryGrid" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center"></div>
+      <div style="margin-top:20px">
+        <button class="btn" onclick="backToShop()">Back to Shop</button>
+      </div>
+    </div>`;
+  $("#summaryGrid").innerHTML = packCards.map(c => cardHTML(c, {
+    badge: c.isNew ? "new" : "dup"
+  })).join("");
+  $("#revealHint").textContent = "";
+  $("#skipBtn").style.display = "none";
+}
+function backToShop(){
+  $("#skipBtn").style.display = "";
+  show("shopView");
+}
+/* ============================================================
+   Sound effects — synthesized with the Web Audio API (no files).
+   flip: quick swipe; page: soft tick; epic: rising two-tone;
+   legend: shimmering arpeggio; mythic: dramatic chord sweep;
+   fanfare: pack-complete jingle.
+   ============================================================ */
+const sfx = (() => {
+  let ctx = null;
+  function ac(){
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+  // one oscillator note with pitch glide, volume envelope and optional detune layer
+  function tone(freq, dur, {type="sine", vol=0.2, delay=0, glide=0, detune=0} = {}){
+    const c = ac();
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + glide), t0 + dur);
+    osc.detune.value = detune;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(c.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+  // filtered noise burst (for the card-flip "swish")
+  function swish(dur = 0.14, vol = 0.16){
+    const c = ac();
+    const t0 = c.currentTime;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(600, t0);
+    filter.frequency.exponentialRampToValueAtTime(3200, t0 + dur);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter).connect(gain).connect(c.destination);
+    src.start(t0);
+  }
+  return {
+    flip(){ try { swish(0.13, 0.14); tone(520, 0.08, {type:"triangle", vol:0.08, delay:0.05, glide:180}); } catch(e){} },
+    page(){ try { tone(340, 0.06, {type:"triangle", vol:0.07}); } catch(e){} },
+    epic(){
+      try {
+        tone(392, 0.28, {type:"triangle", vol:0.18});
+        tone(587, 0.32, {type:"triangle", vol:0.18, delay:0.14});
+        tone(784, 0.42, {type:"sine", vol:0.22, delay:0.28, glide:120});
+        swish(0.3, 0.1);
+      } catch(e){}
+    },
+    legend(){
+      try {
+        [523, 659, 784, 1047].forEach((f, i) => {
+          tone(f, 0.3, {type:"triangle", vol:0.16, delay: i * 0.09});
+          tone(f * 2, 0.25, {type:"sine", vol:0.07, delay: i * 0.09}); // shimmer octave
+        });
+        tone(1568, 0.55, {type:"sine", vol:0.14, delay: 0.42});
+      } catch(e){}
+    },
+    mythic(){
+      try {
+        // dramatic rising sweep then a big major chord
+        tone(110, 0.7, {type:"sawtooth", vol:0.12, glide:880});
+        swish(0.7, 0.12);
+        [523, 659, 784, 1047, 1319].forEach((f, i) => {
+          tone(f, 0.9, {type:"triangle", vol:0.16, delay: 0.72 + i * 0.045});
+          tone(f, 0.9, {type:"sine", vol:0.1, delay: 0.72 + i * 0.045, detune: 8});
+        });
+      } catch(e){}
+    },
+    fanfare(){
+      try {
+        [523, 523, 523, 659, 784, 1047].forEach((f, i) =>
+          tone(f, i === 5 ? 0.5 : 0.14, {type:"triangle", vol:0.13, delay: i * 0.11}));
+      } catch(e){}
+    },
+  };
+})();
+
+function revealClick(){
+  const flip = $("#flip");
+  if (!flip || !flip.classList.contains("flipped")) flipCard();
+  else { sfx.page(); renderRevealCard(); } // second click: move to next card
+}
+function flipCard(){
+  const u = packCards[revealed];
+  if (!u) return;
+  const flip = $("#flip");
+  if (flip.classList.contains("flipped")) return;
+  $("#frontFace").innerHTML = cardHTML(u, {badge: u.isNew ? "new" : "dup", style:"width:100%;height:100%;border-radius:18px"});
+  flip.classList.add("flipped");
+  $("#revealHint").textContent = "Click again for the next card";
+  sfx.flip();
+  if (u.rarity === "mythic") { sfx.mythic(); toast("✨ MYTHIC pull — " + u.name + "!"); }
+  else if (u.rarity === "legend") { sfx.legend(); toast("Legendary pull — " + u.name + "!"); }
+  else if (u.rarity === "epic") { sfx.epic(); toast("Epic pull — " + u.name + "!"); }
+  revealed++;
+  $("#revealProgress").textContent = `Card ${revealed} of ${packCards.length}`;
+  if (revealed === packCards.length) sfx.fanfare();
+}
+$("#skipBtn").addEventListener("click", ()=>{
+  while (revealed < packCards.length){ void packCards[revealed]; revealed++; }
+  sfx.fanfare();
+  renderRevealCard();
+});
+
+// ---- detail + chat ----
+let currentUni = null;
+function openDetail(id){
+  const u = UNI_MAP[id];
+  if (!u || !STATE.collection[id]) return;
+  currentUni = u;
+  const owned = STATE.collection[id];
+  $("#miniCard").innerHTML = cardHTML(u, {count: owned});
+  const sellBtn = owned >= 2
+    ? `<button class="btn ghost" id="sellBtn" style="margin-top:12px">Sell 1 duplicate for ${sellValue(u.rarity)} 🪙 (${owned-1} sellable)</button>`
+    : `<p style="margin-top:12px;color:var(--muted);font-size:.85rem">Collect another copy to sell duplicates for coins.</p>`;
+  $("#uniInfo").innerHTML = `
+    <h2>${u.emoji} ${u.name}</h2>
+    <p class="sub" style="margin-bottom:12px">${u.nickname} · ${u.type} · owned ×${owned}</p>
+    <p style="line-height:1.6">${u.fun}</p>
+    <p style="margin-top:10px;color:var(--muted);font-size:.9rem">Motto: <i>${u.motto}</i> · Website: <b>${u.website}</b></p>
+    ${sellBtn}`;
+  if (owned >= 2) {
+    $("#sellBtn").addEventListener("click", () => sellCard(u.id));
+  }
+  $("#facts").innerHTML = [
+    ["Founded", u.founded],["Location", u.location],["Type", u.type],
+    ["Students", u.students],["Known for", u.courses],
+  ].map(([k,v])=>`<div class="fact"><b>${k}:</b> ${v}</div>`).join("");
+  $("#chatLog").innerHTML = "";
+  addBot(`Hi! I'm your guide to ${u.name}. Ask me anything about it — or tap one of the suggested questions below.`);
+  addBot("💡 Every question you ask earns you 2 coins for new packs!");
+  $("#chips").innerHTML = ["Where is it located?","When was it founded?","What courses does it offer?","Tell me a fun fact"]
+    .map(q=>`<span class="chip" onclick="askQ(this.textContent)">${q}</span>`).join("");
+  show("detailView");
+}
+
+const SELL_VALUES = {mythic:250, legend:120, epic:45, rare:20, common:10};
+function sellValue(rarity){ return SELL_VALUES[rarity] || 10; }
+
+async function sellCard(id){
+  try {
+    const res = await api("/api/sell", {uniId: id, playerId});
+    toast(`Sold 1 duplicate for +${res.earned} 🪙 (${res.remaining} left)`);
+    STATE.coins = res.coins;
+    STATE.collection[id] = res.remaining;
+    STATE.totalCards--;
+    updateStats();
+    openDetail(id); // re-render the detail view with updated count
+  } catch(e){ toast(e.message); }
+}
+$("#backToCol").addEventListener("click", ()=>show("collectionView"));
+
+function addMsg(text, who){
+  const d = document.createElement("div");
+  d.className = "msg " + who; d.textContent = text;
+  $("#chatLog").appendChild(d);
+  $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
+}
+const addBot = t => addMsg(t, "bot");
+
+async function askQ(q){
+  if (!currentUni) return;
+  addMsg(q, "user");
+  try {
+    const res = await api("/api/chat", {uniId: currentUni.id, question: q, playerId});
+    addBot(res.answer + (res.earned > 0 ? `\n\n+${res.earned} 🪙 for asking!` : ""), "bot");
+    if (res.earned > 0) {
+      const st = await api("/api/state?playerId=" + encodeURIComponent(playerId));
+      STATE.coins = st.coins;
+      updateStats();
+    }
+  } catch(e){ addBot("Sorry, I couldn't answer that right now.", "bot"); }
+}
+$("#chatForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const inp = $("#chatInput");
+  if (!inp.value.trim()) return;
+  askQ(inp.value.trim()); inp.value = "";
+});
+
+$("#navShop").addEventListener("click", ()=>show("shopView"));
+$("#navCol").addEventListener("click", ()=>{ renderCollection(); show("collectionView"); });
+$("#navCat").addEventListener("click", ()=>{ renderCatalog(); show("catalogView"); });
+$("#resetBtn").addEventListener("click", async ()=>{
+  // two-step confirm (avoid window.confirm which some embedded browsers suppress)
+  const btn = $("#resetBtn");
+  if (btn.dataset.armed !== "1"){
+    btn.dataset.armed = "1";
+    btn.textContent = "Sure? Click again";
+    setTimeout(()=>{ btn.dataset.armed = ""; btn.textContent = "Reset"; }, 3000);
+    return;
+  }
+  btn.dataset.armed = "";
+  btn.textContent = "Reset";
+  try {
+    const res = await api("/api/reset", {playerId});
+    STATE = {coins:res.coins, totalCards:res.totalCards, packsOpened:res.packsOpened, collection:{}};
+    updateStats(); renderCollection(); renderCatalog(); show("shopView");
+    toast("Game reset! " + res.coins + " coins");
+  } catch(e){ toast(e.message); }
+});
+
+// ---- boot ----
+(async function boot(){
+  try {
+    UNIS = await api("/api/universities");
+    UNIS.forEach(u => UNI_MAP[u.id] = u);
+    STATE = await api("/api/state?playerId=" + encodeURIComponent(playerId));
+    $("#shopSub").innerHTML = `Each pack contains <b>10 cards</b> from <b>${UNIS.length} Malaysian universities</b> (public, private, branch campuses & university colleges). Earn 25 coins back per pack — plus <b>10 coins every minute</b> and <b>2 coins per question asked</b>.`;
+    $("#dropRates").innerHTML = Object.entries(RARITY).map(([k,r])=>`
+      <div class="dr">
+        <span class="pct" style="color:${r.color}">${r.rate}</span>
+        <span class="bar"><i style="width:${Math.max(3, parseFloat(r.rate))}%;background:${r.color}"></i></span>
+        <span class="lbl">${r.label.toUpperCase()}</span>
+      </div>`).join("");
+    await probePhotos();
+    updateStats(); renderCollection(); renderCatalog();
+    // sync coins with the server every minute (passive income accrues server-side)
+    setInterval(async () => {
+      try {
+        const st = await api("/api/state?playerId=" + encodeURIComponent(playerId));
+        STATE.coins = st.coins;
+        updateStats();
+      } catch(e){}
+    }, 60000);
+  } catch(e){
+    $("#collection").innerHTML = `<div class="loading">Could not reach the server. Start it with:<br><code>java -cp out Main</code></div>`;
+    toast("Server not reachable: " + e.message);
+  }
+})();
+</script>
+</body>
+</html>
