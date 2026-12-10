@@ -1,0 +1,46 @@
+==========================================================
+  KadUniversiti - AI KEY SETUP
+==========================================================
+
+The AI chat feature needs a FREE Gemini API key to work.
+Follow these 3 steps:
+
+----------------------------------------------------------
+STEP 1: Get your free key
+----------------------------------------------------------
+1. Go to:  https://aistudio.google.com/apikey
+2. Sign in with any Google account (it's free, no card needed)
+3. Click "Create API key"
+4. Copy the key (it looks like: AIzaSy... or AQ.Ab8RN6...)
+
+----------------------------------------------------------
+STEP 2: Paste it below
+----------------------------------------------------------
+Replace the line between the markers below with YOUR key.
+Keep the <YOUR_KEY_HERE> line format - just swap the text.
+
+--- PASTE YOUR KEY ON THE LINE BELOW THIS ---
+<YOUR_KEY_HERE>
+--- PASTE YOUR KEY ON THE LINE ABOVE THIS ---
+
+----------------------------------------------------------
+STEP 3: Restart the game
+----------------------------------------------------------
+Close this file, then run "Play KadUniversiti.bat" again.
+The AI chat will now work with YOUR quota!
+
+----------------------------------------------------------
+NOTES
+----------------------------------------------------------
+* You can add MULTIPLE keys here (one per line) - the game
+  automatically rotates between them and switches to a spare
+  key when one runs out of quota.
+* Your key stays on this computer. It is never uploaded
+  anywhere or shown to other players.
+* If you downloaded this from GitHub and plan to push your
+  own changes, copy this file to "API_KEY_SETUP_LOCAL.txt"
+  and put your keys there instead - that file is never
+  committed.
+* No key? The game still works - you just can't use the
+  AI chat feature.
+==========================================================

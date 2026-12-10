@@ -24,7 +24,7 @@ public class GeminiClient {
         return KeyPool.enabled();
     }
 
-    /** One AI answer with automatic key failover. Returns null only on total failure. */
+    /** One AI answer with automatic key failover across the server's key pool. */
     public static Result ask(Universities.Uni u, String question) {
         try {
             return KeyPool.get().askWithFailover(buildPrompt(u, question));

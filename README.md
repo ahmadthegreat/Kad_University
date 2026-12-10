@@ -49,12 +49,14 @@ Then open **http://localhost:8080**
 The game works without it, but to enable Gemini-powered answers:
 
 1. Get a free API key at [Google AI Studio](https://aistudio.google.com/apikey)
-2. Put the key in `unipacks/gemini-api-key.txt` (or set the `GEMINI_API_KEY`
-   environment variable, or pass it as the first program argument)
+2. Open **`API_KEY_SETUP.txt`** in the game folder and paste your key where it
+   says `<YOUR_KEY_HERE>` (you can add several keys — one per line — and the
+   game rotates between them automatically)
+3. Restart the game with `Play KadUniversiti.bat`
 
-The server logs `Gemini AI chat: ENABLED` at startup when a key is found.
-Without a key the built-in keyword guide answers questions instead — the game
-never breaks.
+Advanced users can also use `gemini-api-key.txt` (one key per line), set the
+`GEMINI_API_KEY` environment variable, or pass a key as the first program
+argument. The server logs `Gemini AI chat: ENABLED` at startup when a key is found.
 
 ## 🔌 Share on your network
 
@@ -67,8 +69,8 @@ Firewall (admin):
 netsh advfirewall firewall add rule name="KadUniversiti 8080" dir=in action=allow protocol=TCP localport=8080
 ```
 
-> ⚠️ Sharing on your LAN means other players use your Gemini key's quota if
-> `gemini-api-key.txt` is present. Delete that file to serve only the built-in guide.
+> ⚠️ Sharing on your LAN means other players use your Gemini key's quota.
+> Remove keys from `API_KEY_SETUP.txt` to serve only the non-AI features.
 
 ## 🏗️ Architecture (FOP rules compliance)
 
@@ -88,7 +90,8 @@ The backend follows the mandatory coding restrictions:
 ```
 unipacks/
 ├── Play KadUniversiti.bat   ← one-click launcher
-├── gemini-api-key.txt       ← optional Gemini API key (not committed)
+├── API_KEY_SETUP.txt        ← paste your Gemini key here (users edit this)
+├── gemini-api-key.txt       ← optional extra keys, one per line (not committed)
 ├── web/
 │   ├── index.html           ← entire frontend (UI, card art, sounds, logic)
 │   └── img/                 ← university photos named <id>.jpg/png/webp/avif

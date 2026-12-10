@@ -210,7 +210,7 @@ public class Main {
             }
 
             // ALL answers come from Gemini with web research — no premade fallbacks.
-            // If the AI is unavailable, the player gets an honest error instead of canned text.
+            // Keys come from the server side: gemini-api-key.txt / API_KEY_SETUP.txt.
             GeminiClient.Result gr = GeminiClient.ask(u, question);
             if (gr == null) {
                 throw new AIUnavailableException();

@@ -42,7 +42,20 @@ public class KeyPool {
         loadKeys();
     }
 
+    private KeyPool(boolean skipLoad) {} // temporary pool for player keys (no file/env loading)
+
     public static KeyPool get() { return INSTANCE; }
+
+    /** Validates and uses a player-supplied key for ONE request without storing it. */
+    public static GeminiClient.Result trySingleKey(String key, String prompt) {
+        KeyPool tmp = new KeyPool(true);
+        tmp.addKey(key);
+        try {
+            return tmp.askWithFailover(prompt);
+        } catch (NoKeysAvailableException e) {
+            return null; // player's key is rate-limited or invalid
+        }
+    }
 
     /** Accepts a key at runtime (program argument). */
     public synchronized void acceptRuntimeKey(String k) {
@@ -56,7 +69,7 @@ public class KeyPool {
         return INSTANCE.runtimeKey != null && !INSTANCE.runtimeKey.isBlank();
     }
 
-    /** Loads keys from env vars (GEMINI_API_KEY_1..10), then gemini-api-key.txt (one per line). */
+    /** Loads keys from env vars (GEMINI_API_KEY_1..10), then API_KEY_SETUP.txt / gemini-api-key.txt. */
     private void loadKeys() {
         for (int i = 1; i <= 10; i++) {
             String env = System.getenv("GEMINI_API_KEY_" + i);
@@ -65,16 +78,40 @@ public class KeyPool {
         // also support the plain GEMINI_API_KEY var
         String single = System.getenv("GEMINI_API_KEY");
         if (single != null && !single.isBlank()) addKey(single.trim());
-        // then the key file(s): gemini-api-key.txt (one per line, legacy single-line supported)
+        // API_KEY_SETUP.txt — the user-friendly setup file (has instructions + markers)
+        loadFile(Path.of("API_KEY_SETUP.txt"));
+        // API_KEY_SETUP_LOCAL.txt — a user's private copy (so the template stays clean for git)
+        loadFile(Path.of("API_KEY_SETUP_LOCAL.txt"));
+        // gemini-api-key.txt — plain one-key-per-line file (power users / legacy)
+        loadFile(Path.of("gemini-api-key.txt"));
+    }
+
+    /** Reads key lines from a file. Accepts: bare key lines, keys inside <YOUR_KEY_HERE>
+     *  markers, and skips instruction text (only lines that look like real keys are used). */
+    private void loadFile(Path f) {
         try {
-            Path f = Path.of("gemini-api-key.txt");
-            if (Files.exists(f)) {
-                for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
-                    String k = line.trim();
-                    if (!k.isEmpty() && !k.startsWith("#")) addKey(k);
+            if (!Files.exists(f)) return;
+            boolean inMarker = false;
+            for (String raw : Files.readAllLines(f, StandardCharsets.UTF_8)) {
+                String line = raw.trim();
+                if (line.isEmpty()) continue;
+                if (line.contains("PASTE YOUR KEY ON THE LINE BELOW")) { inMarker = true; continue; }
+                if (line.contains("PASTE YOUR KEY ON THE LINE ABOVE")) { inMarker = false; continue; }
+                if (line.contains("PASTE YOUR KEY")) continue; // other instruction lines
+                if (line.startsWith("<") && line.endsWith(">")) {
+                    // the placeholder between markers — not a real key
+                    continue;
                 }
+                if (isKeyLine(line, inMarker)) addKey(line);
             }
         } catch (IOException ignored) {}
+    }
+
+    /** A line counts as a key if it's inside the markers, or looks like a real key token. */
+    private static boolean isKeyLine(String line, boolean inMarker) {
+        if (inMarker) return !line.startsWith("STEP") && !line.startsWith("---") && !line.startsWith("=");
+        // outside markers: accept only lines that look like actual API keys
+        return line.startsWith("AIza") || line.startsWith("AQ.") || line.startsWith("sk-");
     }
 
     private synchronized void addKey(String k) {
